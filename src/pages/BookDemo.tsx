@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Lock, Loader2 } from "lucide-react";
-import { submitToHubSpotForm, HUBSPOT_BOOK_DEMO_FORM_ID } from "@/utils/hubspotSubmit";
-import { openHubSpotDemoPopup } from "@/utils/hubspotForm";
+import { submitDemoRequest, TECH_COUNTS, isEmail, isPhone } from "@/utils/hubspotSubmit";
 
 /* ------------------------------------------------------------------ */
 /* Content (proof points and quotes come from the homepage)            */
@@ -33,8 +32,6 @@ const LOGOS = [
   ["quickbooks", "QuickBooks"],
   ["simpro", "Simpro"],
 ];
-
-const TECH_COUNTS = ["1–5", "5–20", "20–50", "50–100", "100+"];
 
 /* ------------------------------------------------------------------ */
 /* Small building blocks                                               */
@@ -66,9 +63,6 @@ type Form = {
 };
 
 const EMPTY: Form = { email: "", name: "", company: "", phone: "", techs: "" };
-
-const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
-const isPhone = (v: string) => v.replace(/\D/g, "").length >= 7;
 
 const BookDemo = () => {
   const [form, setForm] = useState<Form>(EMPTY);
@@ -105,26 +99,8 @@ const BookDemo = () => {
     e?.preventDefault();
     if (!validate()) return;
     setStatus("sending");
-    const [firstname, ...rest] = form.name.trim().split(/\s+/);
     try {
-      // Each value goes to both the contact (0-1) and the company (0-2) property, since the HubSpot
-      // form can use either; HubSpot rejects the ones the form lacks and the helper drops them.
-      // Tech count: contact "Number of Techs" (number_of_techs) / company "Number of Tech" (number_of_tech).
-      const techs = form.techs.replace(/\u2013/g, "-");
-      const company = form.company.trim();
-      const phone = form.phone.trim();
-      await submitToHubSpotForm([
-        { name: "email", value: form.email.trim() },
-        { name: "firstname", value: firstname },
-        { name: "lastname", value: rest.join(" ") },
-        { name: "company", value: company },
-        { name: "name", value: company, objectTypeId: "0-2" },
-        { name: "phone", value: phone },
-        { name: "phone", value: phone, objectTypeId: "0-2" },
-        { name: "number_of_techs", value: techs },
-        { name: "number_of_tech", value: techs, objectTypeId: "0-2" },
-        { name: "message", value: `Tech count: ${techs}\nSubmitted from the Book a demo page` },
-      ], HUBSPOT_BOOK_DEMO_FORM_ID);
+      await submitDemoRequest({ ...form, source: "the Book a demo page" });
       setStatus("done");
     } catch (err) {
       console.error(err);
@@ -419,10 +395,6 @@ const BookDemo = () => {
                         We couldn't send your request just now.{" "}
                         <button type="button" onClick={() => submit()} className="font-medium underline underline-offset-2">
                           Try again
-                        </button>{" "}
-                        or{" "}
-                        <button type="button" onClick={() => openHubSpotDemoPopup()} className="font-medium underline underline-offset-2">
-                          use our quick form
                         </button>
                         .
                       </div>

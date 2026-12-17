@@ -2,9 +2,8 @@
 // https://legacydocs.hubspot.com/docs/methods/forms/submit_form
 
 export const HUBSPOT_PORTAL_ID = "45865556";
-// Same form the site's "Book Demo" pop-up uses (see openHubSpotForm in hubspotForm.ts).
-export const HUBSPOT_DEMO_FORM_ID = "c3428dcb-b18c-4277-b463-b7869c42800f";
-// Form behind the /book-demo page (Email, First/Last name, Company name, Phone number, Number of Techs).
+// "Clara – Book a Demo" form, used by /book-demo and /contact (Email, First/Last name, Company name,
+// Phone number, Number of Techs).
 export const HUBSPOT_BOOK_DEMO_FORM_ID = "44e2e3ff-3790-4452-a1f2-20f228112849";
 
 export interface HubSpotField {
@@ -33,7 +32,7 @@ const readCookie = (name: string) =>
  */
 export async function submitToHubSpotForm(
   fields: HubSpotField[],
-  formId = HUBSPOT_DEMO_FORM_ID
+  formId = HUBSPOT_BOOK_DEMO_FORM_ID
 ): Promise<string[]> {
   const url = `https://api.hsforms.com/submissions/v3/integration/submit/${HUBSPOT_PORTAL_ID}/${formId}`;
   const hutk = readCookie("hubspotutk");
@@ -76,3 +75,46 @@ export async function submitToHubSpotForm(
   }
   throw new Error("HubSpot submission failed after removing unknown fields");
 }
+
+export const TECH_COUNTS = ["1\u20135", "5\u201320", "20\u201350", "50\u2013100", "100+"];
+
+export interface DemoRequest {
+  email: string;
+  name: string;
+  company: string;
+  phone: string;
+  techs: string;
+  /** Where the request came from, e.g. "the Book a demo page". Goes in the message field. */
+  source: string;
+}
+
+/**
+ * Sends a demo request to the "Clara \u2013 Book a Demo" HubSpot form (used by /book-demo and /contact).
+ * Each value goes to both the contact (0-1) and the company (0-2) property, since the form can use
+ * either; HubSpot rejects the ones the form lacks and submitToHubSpotForm drops them.
+ * Tech count: contact "Number of Techs" (number_of_techs) / company "Number of Tech" (number_of_tech).
+ */
+export function submitDemoRequest(r: DemoRequest) {
+  const [firstname, ...rest] = r.name.trim().split(/\s+/);
+  const techs = r.techs.replace(/\u2013/g, "-");
+  const company = r.company.trim();
+  const phone = r.phone.trim();
+  return submitToHubSpotForm(
+    [
+      { name: "email", value: r.email.trim() },
+      { name: "firstname", value: firstname },
+      { name: "lastname", value: rest.join(" ") },
+      { name: "company", value: company },
+      { name: "name", value: company, objectTypeId: "0-2" },
+      { name: "phone", value: phone },
+      { name: "phone", value: phone, objectTypeId: "0-2" },
+      { name: "number_of_techs", value: techs },
+      { name: "number_of_tech", value: techs, objectTypeId: "0-2" },
+      { name: "message", value: `Tech count: ${techs}\nSubmitted from ${r.source}` },
+    ],
+    HUBSPOT_BOOK_DEMO_FORM_ID
+  );
+}
+
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+export const isPhone = (v: string) => v.replace(/\D/g, "").length >= 7;
